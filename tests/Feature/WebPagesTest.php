@@ -7,6 +7,17 @@ use Tests\TestCase;
 
 class WebPagesTest extends TestCase
 {
+    public function test_health_and_https_links_behind_a_hosted_proxy(): void
+    {
+        $this->get('/up')->assertOk();
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.2.1'])
+            ->withHeaders(['X-Forwarded-Proto' => 'https', 'X-Forwarded-Port' => '443'])
+            ->get('http://streamme.example.test/login')->assertOk()
+            ->assertSee('https://streamme.example.test/assets/css/streamme.css', false)
+            ->assertSee('https://streamme.example.test/assets/js/auth.js', false)
+            ->assertSee('https://streamme.example.test/otp/login', false);
+    }
+
     public function test_rendered_pages_use_local_assets_working_icons_and_csrf_fields(): void
     {
         $owner = $this->creator('band');

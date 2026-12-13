@@ -1,0 +1,21 @@
+providers = ["php"]
+
+[variables]
+APP_ENV = "production"
+APP_DEBUG = "false"
+PORT = "8080"
+COMPOSER_ALLOW_SUPERUSER = "1"
+
+[phases.setup]
+nixPkgs = ["php84", "php84Packages.composer", "caddy", "ffmpeg", "unzip", "util-linux"]
+nixLibs = []
+
+[phases.install]
+cmds = [
+    "composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction --no-progress",
+    "composer check-platform-reqs --no-dev"
+]
+
+# The Procfile and Docker image use the same runtime setup and PHP limits.
+[start]
+cmd = "bash deploy/start.sh"

@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: streamme
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /up
+    disk:
+      name: streamme-data
+      mountPath: /data
+      sizeGB: 5
+    envVars:
+      - key: APP_KEY
+        sync: false
+      - key: MAIL_USERNAME
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_FROM_ADDRESS
+        sync: false

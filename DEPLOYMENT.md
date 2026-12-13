@@ -1,5 +1,32 @@
 # Deploy StreamMe
 
+## Railway and Render
+
+Use the GitHub repository’s `main` branch. The root Dockerfile provides PHP 8.4, PHP-FPM, Caddy, FFmpeg and FFprobe. The lock file requires PHP 8.4.1 or later. The service listens on the host’s `PORT` and serves only `public/`. The platform terminates TLS. Keep direct access to the container private because Laravel trusts the proxy for forwarded protocol, port and IP information.
+
+### First deployment
+
+1. Prepare a dedicated production `APP_KEY`. For a new installation run `php artisan key:generate --show` locally and copy the entire value including `base64:` into the host's secret settings. Keep it stable across releases and back it up with your data. Use the original key if restoring an existing database.
+2. Set `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_FROM_ADDRESS` as described in [Brevo setup](#brevo-smtp-verification-and-password-recovery). Credentials stay in the platform dashboard. The image uses Brevo STARTTLS on port 587 by default.
+3. Choose a hosting option below. Leave the build and start commands at their repository defaults.
+
+| Host | Configuration |
+| --- | --- |
+| [Deploy to Render](https://render.com/deploy?repo=https://github.com/tripathi-ANURAAG/StreamMe) | Review the Blueprint’s paid Starter service and 5 GB persistent disk, enter the four settings above, then approve. The [free tier blocks port 587](https://render.com/articles/can-i-send-email-over-smtp-from-render) and lacks [persistent disks](https://render.com/docs/disks). |
+| [Railway](https://railway.com/new) | Choose **Deploy from GitHub repo** and select StreamMe. Add the four variables, attach a [volume](https://docs.railway.com/volumes) at `/data` and generate a domain in Networking. Deploy or restart after attaching the volume and domain. Brevo SMTP needs [Pro or higher](https://docs.railway.com/networking/outbound-networking). |
+
+The app reads its HTTPS URL from `RENDER_EXTERNAL_URL` or `RAILWAY_PUBLIC_DOMAIN`. For a custom domain, set `APP_URL` to the complete HTTPS origin and redeploy. Keep one replica with this disk-based setup. Leave Railway serverless sleep disabled for consistent response times. Cold starts, deployments and synchronous video processing still take time.
+
+### Startup and checks
+
+At runtime `deploy/start.sh` prepares the disk, runs migrations, links only the static poster folder, seeds reference data and caches Laravel configuration, events, routes and views. The database is `/data/database.sqlite` and uploads and sessions live under `/data/storage`. Back up the entire disk. Without a mounted disk, redeploys can discard data. Build steps never access production data.
+
+- Check `/up` for HTTP 200. Open `/login` over HTTPS, confirm the styles load, and test a real email sign-in.
+- Upload a short video and verify playback. Restart the service and check that the account and video are still present. PHP allows 200 MB per file and 210 MB for the whole request. An upstream proxy may enforce a smaller limit.
+- For a host that supports Nixpacks, use `nixpacks.toml` with the same settings and disk. The Procfile uses the same startup script. The Docker-based Railway and Render services do not require Nixpacks.
+
+## Self-managed Linux server
+
 This runbook uses a single Linux server, Nginx, PHP-FPM, SQLite and system FFmpeg. The example site is `video.example.com`, the application lives in `/srv/streamme`, and PHP-FPM runs as `www-data`. Substitute the actual host, certificate files, service name and socket. Run application commands as the release owner, with sudo for system changes.
 
 ## 1. Verify the release before copying it
@@ -79,7 +106,7 @@ MAIL_PASSWORD="replace-with-brevo-smtp-key"
 MAIL_FROM_ADDRESS=accounts@video.example.com
 MAIL_FROM_NAME=StreamMe
 
-VIDEO_MAX_MB=256
+VIDEO_MAX_MB=200
 FFMPEG_PATH=/usr/bin/ffmpeg
 FFPROBE_PATH=/usr/bin/ffprobe
 ```
@@ -115,12 +142,12 @@ Keep the existing key on upgrades and restores. Changing it can make stored auth
 
 ## 4. Configure upload limits and routing
 
-In the FPM `php.ini` for the site, allow room for a 256 MB video, a 5 MB thumbnail and multipart data. Configure a writable upload temporary directory with enough free space for the input and processed output.
+In the FPM `php.ini` for the site, allow room for a 200 MB video, a 5 MB thumbnail and multipart data. Configure a writable upload temporary directory with enough free space for the input and processed output.
 
 ```ini
 file_uploads = On
-upload_max_filesize = 256M
-post_max_size = 272M
+upload_max_filesize = 200M
+post_max_size = 210M
 max_input_time = 300
 max_execution_time = 300
 memory_limit = 256M
@@ -146,7 +173,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/video.example.com/privkey.pem;
     root /srv/streamme/public;
     index index.php;
-    client_max_body_size 272m;
+    client_max_body_size 210m;
     client_body_timeout 300s;
 
     location / {
