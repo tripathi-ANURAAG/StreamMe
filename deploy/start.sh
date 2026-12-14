@@ -14,7 +14,8 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 source deploy/prepare.sh
-php-fpm -F -y "$PWD/deploy/php-fpm.conf" &
+# Keep writing to the inherited log stream after dropping privileges.
+php-fpm --nodaemonize --force-stderr -y "$PWD/deploy/php-fpm.conf" &
 fpm=$!
 caddy run --config "$PWD/deploy/Caddyfile" --adapter caddyfile &
 web=$!

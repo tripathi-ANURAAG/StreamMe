@@ -28,7 +28,8 @@ COPY routes/ routes/
 COPY storage/app/public/static/poster.svg storage/app/public/static/
 RUN composer dump-autoload --no-dev --optimize --no-interaction \
     && composer check-platform-reqs --no-dev \
-    && php-fpm -t -y /app/deploy/php-fpm.conf \
+    && setpriv --reuid=www-data --regid=www-data --init-groups \
+        php-fpm --nodaemonize --force-stderr -t -y /app/deploy/php-fpm.conf \
     && caddy validate --config /app/deploy/Caddyfile --adapter caddyfile
 
 # Render supplies PORT at runtime. Caddy listens on all interfaces on that port.
