@@ -12,20 +12,32 @@ export CACHE_STORE="${CACHE_STORE:-file}" QUEUE_CONNECTION=sync VIDEO_MAX_MB=200
 export MAIL_MAILER=smtp MAIL_SCHEME="${MAIL_SCHEME:-smtp}" MAIL_HOST="${MAIL_HOST:-smtp-relay.brevo.com}" MAIL_PORT="${MAIL_PORT:-587}"
 export MAIL_FROM_NAME="${MAIL_FROM_NAME:-StreamMe}" APP_NAME=StreamMe
 export PHP_INI_SCAN_DIR="${PHP_INI_SCAN_DIR:-}:$PWD/deploy"
-export DB_CONNECTION="${DB_CONNECTION:-sqlite}"
 export XDG_CONFIG_HOME=/tmp/caddy-config XDG_DATA_HOME=/tmp/caddy-data
 
 if [[ -n ${RENDER:-} ]]; then
     export EPHEMERAL_STORAGE=true
+    export DB_CONNECTION="${DB_CONNECTION:-pgsql}"
+    db_url="${DB_URL:-${DATABASE_URL:-}}"
+    # A Neon URL can replace a stale SQLite setting on an existing Render service.
+    if [[ "$DB_CONNECTION" == sqlite && -n "$db_url" ]]; then
+        export DB_CONNECTION=pgsql
+    fi
     case "$DB_CONNECTION" in
         pgsql)
-            export DB_SSLMODE="${DB_SSLMODE:-verify-full}"
-            export DB_SSLROOTCERT="${DB_SSLROOTCERT:-/etc/ssl/certs/ca-certificates.crt}"
+            export DB_SSLMODE="${DB_SSLMODE:-require}"
+            if [[ "$DB_SSLMODE" == verify-* ]]; then
+                export DB_SSLROOTCERT="${DB_SSLROOTCERT:-/etc/ssl/certs/ca-certificates.crt}"
+            fi
+            php deploy/check-postgres.php
             ;;
-        mysql) : "${MYSQL_ATTR_SSL_CA:?Set MYSQL_ATTR_SSL_CA to the database CA file}" ;;
-        *) echo "Render requires an external DB_CONNECTION of pgsql or mysql." >&2; exit 1 ;;
+        mysql)
+            : "${MYSQL_ATTR_SSL_CA:?Set MYSQL_ATTR_SSL_CA to the database CA file}"
+            : "${DB_HOST:?Missing DB_HOST}" "${DB_DATABASE:?Missing DB_DATABASE}" "${DB_USERNAME:?Missing DB_USERNAME}" "${DB_PASSWORD:?Missing DB_PASSWORD}"
+            ;;
+        *) echo "On Render set DB_CONNECTION=pgsql and provide the Neon URL in DATABASE_URL, or use external mysql." >&2; exit 1 ;;
     esac
-    : "${DB_HOST:?Missing DB_HOST}" "${DB_DATABASE:?Missing DB_DATABASE}" "${DB_USERNAME:?Missing DB_USERNAME}" "${DB_PASSWORD:?Missing DB_PASSWORD}"
+else
+    export DB_CONNECTION="${DB_CONNECTION:-sqlite}"
 fi
 
 if [[ ${EPHEMERAL_STORAGE:-false} == true ]]; then

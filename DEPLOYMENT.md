@@ -50,8 +50,7 @@ DB_PORT=5432
 DB_DATABASE=<database-name>
 DB_USERNAME=<database-role>
 DB_PASSWORD=<database-password>
-DB_SSLMODE=verify-full
-DB_SSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
+DB_SSLMODE=require
 SESSION_DRIVER=database
 CACHE_STORE=database
 EPHEMERAL_STORAGE=true
@@ -62,9 +61,37 @@ MAIL_FROM_NAME=StreamMe
 
 Render supplies `PORT` and `RENDER_EXTERNAL_URL` automatically. StreamMe uses these for the listener and public HTTPS URL. For a custom domain set `APP_URL` to the full HTTPS origin and redeploy. The startup script sets secure cookies, synchronous processing, stderr logging and production mode.
 
+### Update an existing Render service or use a Neon URL
+
+In Render, open **StreamMe → Environment → Edit**. Leave the local Laravel `.env` on `DB_CONNECTION=sqlite`. Changing Render does not copy local accounts or videos to Neon. Keep your existing `APP_KEY`, `BREVO_API_KEY` and `MAIL_FROM_ADDRESS` in Render.
+
+For the separate fields in the Blueprint, copy the following database block and replace the placeholders using Neon **Connect** with pooling off. Remove old `DB_URL` and `DATABASE_URL` entries when using separate fields.
+
+```dotenv
+DB_CONNECTION=pgsql
+DB_HOST=<direct-host-from-neon>
+DB_PORT=5432
+DB_DATABASE=neondb
+DB_USERNAME=neondb_owner
+DB_PASSWORD=<password-from-neon>
+DB_SSLMODE=require
+```
+
+If you prefer one connection string on a manually configured service, use this database block instead. Paste the entire direct URI into the value field, keeping its encoded password and query parameters. Omit the `psql` command and surrounding quotes.
+
+```dotenv
+DB_CONNECTION=pgsql
+DATABASE_URL=<direct-postgresql-uri-from-neon>
+DB_SSLMODE=require
+```
+
+`DB_URL` is also supported and takes precedence over `DATABASE_URL`. Set just one. The URL overrides separate fields and its `sslmode` must require TLS. For stricter certificate and hostname verification use `verify-full` in both the URL and `DB_SSLMODE`. The startup script supplies the system CA bundle in that mode.
+
+Choose **Save and deploy** with the latest GitHub commit. Render defaults to PostgreSQL when the driver is unset. Replace any old `DB_CONNECTION=sqlite` and `DB_DATABASE=/tmp/database.sqlite` settings. Set `SESSION_DRIVER=database` and `CACHE_STORE=database` as above. Verify the logs show successful migrations and open `/up`.
+
 ### Aiven Free PostgreSQL alternative
 
-Create a free PostgreSQL service in [Aiven](https://console.aiven.io/). Copy its PostgreSQL connection details into the manual block, including the exact service port, database and username. Download the [project CA certificate](https://aiven.io/docs/platform/concepts/tls-ssl-certificates). In Render add a [Secret File](https://render.com/docs/configure-environment-variables) named `ca.pem` containing the complete PEM certificate. Change `DB_SSLROOTCERT` to `/etc/secrets/ca.pem` and keep `DB_SSLMODE=verify-full`.
+Create a free PostgreSQL service in [Aiven](https://console.aiven.io/). Copy its PostgreSQL connection details into the manual block, including the exact service port, database and username. Download the [project CA certificate](https://aiven.io/docs/platform/concepts/tls-ssl-certificates). In Render add a [Secret File](https://render.com/docs/configure-environment-variables) named `ca.pem` containing the complete PEM certificate. Set `DB_SSLROOTCERT=/etc/secrets/ca.pem` and `DB_SSLMODE=verify-full`.
 
 ### External MySQL alternative
 

@@ -21,9 +21,7 @@ services:
       - key: DB_PASSWORD
         sync: false
       - key: DB_SSLMODE
-        value: verify-full
-      - key: DB_SSLROOTCERT
-        value: /etc/ssl/certs/ca-certificates.crt
+        value: require
       - key: SESSION_DRIVER
         value: database
       - key: CACHE_STORE

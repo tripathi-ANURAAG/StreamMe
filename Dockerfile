@@ -4,6 +4,7 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libpq-dev ffmpeg unzip util-linux \
     && docker-php-ext-install pdo_mysql pdo_pgsql \
+    && php -r 'exit(extension_loaded("pdo_pgsql") ? 0 : 1);' \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && rm -rf /var/lib/apt/lists/*
 
