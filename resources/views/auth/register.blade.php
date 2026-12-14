@@ -4,7 +4,7 @@
     <section class="panel auth-panel">
         <x-brand/>
         <h1>Create your account</h1>
-        <form class="fields" action="{{ route('register') }}" method="POST">
+        <form data-otp-entry class="fields" action="{{ route('register') }}" method="POST">
             @csrf
             <label>Your name<input name="name" maxlength="100" required autocomplete="name" value="{{ old('name') }}"></label>
             <label>Email address<input type="email" name="email" maxlength="254" required autocomplete="email" value="{{ old('email') }}"></label>

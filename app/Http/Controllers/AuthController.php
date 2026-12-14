@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\EmailOtpService;
 use App\Services\SecondFactor;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -108,10 +109,20 @@ class AuthController
         $pending['remember'] = $remember;
         $request->session()->put('otp', $pending);
 
+        // Render the inputs first. Only the browser that submitted the form starts delivery.
+        if ($request->boolean('defer_otp')) {
+            $notice = to_route('verification.notice');
+            if ($this->otps->cooldown($email)) {
+                return $notice;
+            }
+
+            return $notice->with('send_otp', true);
+        }
+
         return $this->dispatchCode($request, $user, $pending);
     }
 
-    private function dispatchCode(Request $request, ?User $user, array $pending): RedirectResponse
+    private function dispatchCode(Request $request, ?User $user, array $pending): RedirectResponse|JsonResponse
     {
         try {
             $id = $this->otps->issue($user, $pending['email'], $pending['purpose']);
@@ -123,6 +134,10 @@ class AuthController
         }
         $request->session()->put('otp.id', $id);
         $request->session()->put('otp.sent', true);
+
+        if ($request->routeIs('otp.resend') && $request->expectsJson()) {
+            return response()->json(['cooldown' => $this->otps->cooldown($pending['email'])]);
+        }
 
         return to_route('verification.notice')->with('status', $pending['purpose'] === 'signup'
             ? 'We sent a six-digit code to your email.'
@@ -159,7 +174,7 @@ class AuthController
         ])->header('Cache-Control', 'no-store, private');
     }
 
-    public function resend(Request $request): RedirectResponse
+    public function resend(Request $request): RedirectResponse|JsonResponse
     {
         if (! $pending = $this->pending($request)) {
             return to_route($request->user() ? 'home' : 'login');

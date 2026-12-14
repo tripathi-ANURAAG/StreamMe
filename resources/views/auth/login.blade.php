@@ -9,12 +9,12 @@
             <a href="{{ route('login') }}" data-mode="otp" @unless($password) aria-current="page" @endunless>Email OTP</a>
             <a href="{{ route('login', ['mode' => 'password']) }}" data-mode="password" @if($password) aria-current="page" @endif>Password</a>
         </nav>
-        <form id="sign-in" class="fields" action="{{ route($password ? 'login' : 'otp.login') }}" method="POST"
+        <form id="sign-in" data-otp-entry class="fields" action="{{ route($password ? 'login' : 'otp.login') }}" method="POST"
               data-otp="{{ route('otp.login') }}" data-password="{{ route('login') }}">
             @csrf
             <input type="hidden" name="mode" value="{{ $password ? 'password' : 'otp' }}">
             <label>Email address<input type="email" name="email" maxlength="254" value="{{ old('email') }}" required autocomplete="username"></label>
-            <small id="otp-help" @if($password) hidden @endif>We’ll email you a six-digit code to sign in.</small>
+            <small id="otp-help" @if($password) hidden @endif>Use your registered email to receive a six-digit code.</small>
             <fieldset class="fields" id="password-fields" @unless($password) hidden disabled @endunless>
                 <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
                 <div class="password-options">

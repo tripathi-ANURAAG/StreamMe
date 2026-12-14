@@ -65,6 +65,43 @@ class EmailOtpTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_deferred_login_shows_inputs_before_mail_and_reuses_the_same_browser_challenge(): void
+    {
+        $user = $this->creator('artist');
+        $data = ['email' => $user->email, 'defer_otp' => '1'];
+        $this->post('/otp/login', $data)->assertRedirect('/verify-otp');
+        $this->get('/verify-otp')->assertOk()->assertSee('data-send-otp')->assertSee('verify-code');
+        Mail::assertNothingSent();
+        $this->postJson('/otp/resend')->assertOk()->assertJsonStructure(['cooldown']);
+        $code = Mail::sent(StreamMeOtpMail::class)->sole()->otp;
+        $this->travel(14)->seconds();
+        $this->post('/otp/login', $data)->assertRedirect('/verify-otp');
+        $this->get('/verify-otp')->assertSee('verify-code')->assertDontSee('data-send-otp');
+        $this->post('/verify-otp', compact('code'))->assertRedirect('/');
+        $this->assertAuthenticatedAs($user);
+        Mail::assertSentCount(1);
+    }
+
+    public function test_deferred_delivery_failure_allows_retry_and_another_session_cannot_reuse_the_code(): void
+    {
+        $user = $this->creator('viewer');
+        $data = ['email' => $user->email, 'defer_otp' => '1'];
+        $this->post('/otp/login', $data)->assertRedirect('/verify-otp');
+        $this->get('/verify-otp')->assertSee('delivery-status');
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp.password' => '']);
+        $this->postJson('/otp/resend')->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->assertDatabaseCount('email_otps', 0);
+        config(['mail.default' => 'array']);
+        $this->post('/otp/resend')->assertRedirect('/verify-otp');
+        $code = Mail::sent(StreamMeOtpMail::class)->sole()->otp;
+        $this->flushSession();
+        $this->post('/otp/login', $data)->assertRedirect('/verify-otp');
+        $this->get('/verify-otp')->assertSee('browser where you requested it')->assertDontSee('delivery-status');
+        $this->postJson('/verify-otp', compact('code'))->assertUnprocessable();
+        $this->assertGuest();
+        Mail::assertSentCount(1);
+    }
+
     public function test_resend_is_throttled_across_entry_points_and_replaces_the_old_challenge(): void
     {
         $user = $this->creator('user');
