@@ -1,240 +1,87 @@
-# Deploy StreamMe
+# Deploy StreamMe on Render Free
 
-## Railway and Render
+Use a [Render Free web service](https://render.com/docs/free), [Neon Free PostgreSQL](https://neon.com/pricing) and [Brevo transactional email](https://www.brevo.com/pricing/). The Blueprint creates one Docker web service. You create the database and mail account separately. Stay within each provider’s free quotas.
 
-Use the GitHub repository’s `main` branch. The root Dockerfile provides PHP 8.4, PHP-FPM, Caddy, FFmpeg and FFprobe. The lock file requires PHP 8.4.1 or later. The service listens on the host’s `PORT` and serves only `public/`. The platform terminates TLS. Keep direct access to the container private because Laravel trusts the proxy for forwarded protocol, port and IP information.
+**Keep copies of your uploads.** Render Free sleeps after 15 minutes of inactivity. The next request can take time to start. Render clears local files on sleep, restart or redeploy. The external database retains accounts, sessions, video details, comments and playlists. Video files, thumbnails, avatars and banners are temporary. A video whose file is gone shows an unavailable message. This setup suits a demo. Durable video hosting requires separate persistent media storage.
 
-### First deployment
+## 1. Create the database
 
-1. Prepare a dedicated production `APP_KEY`. For a new installation run `php artisan key:generate --show` locally and copy the entire value including `base64:` into the host's secret settings. Keep it stable across releases and back it up with your data. Use the original key if restoring an existing database.
-2. Set `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_FROM_ADDRESS` as described in [Brevo setup](#brevo-smtp-verification-and-password-recovery). Credentials stay in the platform dashboard. The image uses Brevo STARTTLS on port 587 by default.
-3. Choose a hosting option below. Leave the build and start commands at their repository defaults.
+1. Sign in to [Neon](https://console.neon.tech/) and create a Free project near your intended Render region.
+2. Select **Connect**, choose your database and role, then turn **Connection pooling** off. Use a direct connection for migrations. See [Neon’s connection guide](https://neon.com/docs/get-started-with-neon/connect-neon).
+3. Save the host, port, database, role and password privately. Use the hostname only, without a URL prefix or path. Use the original password from the dashboard, without URL encoding. The defaults are often `neondb` and `neondb_owner`. Use your actual values.
 
-| Host | Configuration |
-| --- | --- |
-| [Deploy to Render](https://render.com/deploy?repo=https://github.com/tripathi-ANURAAG/StreamMe) | Review the Blueprint’s paid Starter service and 5 GB persistent disk, enter the four settings above, then approve. The [free tier blocks port 587](https://render.com/articles/can-i-send-email-over-smtp-from-render) and lacks [persistent disks](https://render.com/docs/disks). |
-| [Railway](https://railway.com/new) | Choose **Deploy from GitHub repo** and select StreamMe. Add the four variables, attach a [volume](https://docs.railway.com/volumes) at `/data` and generate a domain in Networking. Deploy or restart after attaching the volume and domain. Brevo SMTP needs [Pro or higher](https://docs.railway.com/networking/outbound-networking). |
+## 2. Set up Brevo
 
-The app reads its HTTPS URL from `RENDER_EXTERNAL_URL` or `RAILWAY_PUBLIC_DOMAIN`. For a custom domain, set `APP_URL` to the complete HTTPS origin and redeploy. Keep one replica with this disk-based setup. Leave Railway serverless sleep disabled for consistent response times. Cold starts, deployments and synchronous video processing still take time.
+1. Create a free Brevo account and complete any account activation steps. Under **Settings → Senders, Domains & Dedicated IPs → Senders**, add and verify the address you want to use for `MAIL_FROM_ADDRESS`.
+2. Open **Settings → SMTP & API → API Keys** and [generate an API key](https://help.brevo.com/hc/en-us/articles/209467485-Create-and-manage-your-API-keys) for StreamMe. Copy it immediately to a password manager. An existing Brevo SMTP key cannot be used for this field.
+3. Use that key for `BREVO_API_KEY`. Signup, sign-in and password recovery send through [Brevo’s email endpoint](https://developers.brevo.com/docs/send-a-transactional-email) over HTTPS on port 443. Leave the SMTP fields out of Render. [Render Free blocks SMTP ports](https://render.com/articles/can-i-send-email-over-smtp-from-render).
 
-### Startup and checks
+## 3. Generate the Laravel key
 
-At runtime `deploy/start.sh` prepares the disk, runs migrations, links only the static poster folder, seeds reference data and caches Laravel configuration, events, routes and views. The database is `/data/database.sqlite` and uploads and sessions live under `/data/storage`. Back up the entire disk. Without a mounted disk, redeploys can discard data. Build steps never access production data.
-
-- Check `/up` for HTTP 200. Open `/login` over HTTPS, confirm the styles load, and test a real email sign-in.
-- Upload a short video and verify playback. Restart the service and check that the account and video are still present. PHP allows 200 MB per file and 210 MB for the whole request. An upstream proxy may enforce a smaller limit.
-- For a host that supports Nixpacks, use `nixpacks.toml` with the same settings and disk. The Procfile uses the same startup script. The Docker-based Railway and Render services do not require Nixpacks.
-
-## Self-managed Linux server
-
-This runbook uses a single Linux server, Nginx, PHP-FPM, SQLite and system FFmpeg. The example site is `video.example.com`, the application lives in `/srv/streamme`, and PHP-FPM runs as `www-data`. Substitute the actual host, certificate files, service name and socket. Run application commands as the release owner, with sudo for system changes.
-
-## 1. Verify the release before copying it
-
-In a separate development or CI checkout, use PHP 8.4.1 or later, Composer 2, SQLite, and the bundled test media. Use the locked dependencies.
+From the project root on a computer with PHP 8.4.1+ and Composer, run the following. Skip the install if dependencies are already present.
 
 ```sh
-composer install --no-interaction --prefer-dist
-npm ci
-php artisan test
+composer install
+php artisan key:generate --show
 ```
 
-The suite uses in-memory SQLite, fake upload disks and isolated mail transports. The upload tests run real media tools. The small MOV and WebM test clips are one-second excerpts from `tests/Fixtures/earth.mp4`. The application serves CSS, JavaScript and SVGs directly from `public/assets`. There is no Vite build. npm supplies FFmpeg and FFprobe only. If both system tools are available, skip npm.
+Save the entire output value including `base64:` as `APP_KEY`. Generate it once per new installation. Keep it stable and backed up. If restoring an existing database, reuse its application key. Keep all secrets out of Git, screenshots and support messages.
 
-## 2. Prepare a clean production directory
+## 4. Launch on Render
 
-Provision a TLS certificate, DNS, Nginx and PHP-FPM. Use the same PHP version for CLI and FPM. Enable PDO SQLite, fileinfo, mbstring, OpenSSL, cURL, DOM/XML, session and tokenizer. Enable file uploads and allow PHP to run `proc_open`. Install FFmpeg with H.264 encoding, AAC and WebM support, plus FFprobe.
+### Recommended path with Neon
 
-Copy the release into `/srv/streamme`. Include the Composer manifest and lock, Artisan, app, bootstrap, config, database migrations and seeders, resources, routes, `public/index.php`, `public/assets`, `public/streamme-sw.js`, `.env.example` and `storage/app/public/static/poster.svg`. Exclude local secrets, SQLite databases, uploads, logs, generated caches, `public/storage`, `vendor`, `node_modules` and tests. Preserve existing production data on subsequent releases.
+1. Click [Deploy to Render](https://render.com/deploy?repo=https://github.com/tripathi-ANURAAG/StreamMe) or open **New → Blueprint** in Render and select this GitHub repository, branch `main`. Use the root `render.yaml`.
+2. Check that the preview shows one **Free** Docker web service with no disk. Choose an available name if prompted.
+3. Enter the seven prompted values from steps 1–3. These are `APP_KEY`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `BREVO_API_KEY` and `MAIL_FROM_ADDRESS`. The Blueprint supplies the other settings including port 5432.
+4. Apply the Blueprint. Wait for the deploy to become **Live**. Open the HTTPS URL shown on the service page.
 
-```sh
-cd /srv/streamme
-php -v
-command -v ffmpeg ffprobe
-ffmpeg -hide_banner -encoders | grep libx264
-ffprobe -version
-mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions \
-  storage/framework/views storage/logs storage/app/private storage/app/public/videos \
-  storage/app/public/thumbnails
-test -s storage/app/public/static/poster.svg
-sudo install -d -o "$(id -un)" -g www-data -m 2770 /srv/streamme-data
-touch /srv/streamme-data/database.sqlite
-sudo chgrp -R www-data storage bootstrap/cache /srv/streamme-data
-sudo chmod -R g+rwX,o-rwx storage bootstrap/cache /srv/streamme-data
-sudo find storage bootstrap/cache /srv/streamme-data -type d -exec chmod g+s {} +
-umask 0022
-test -f .env || cp .env.example .env
-sudo chgrp www-data .env
-chmod 640 .env
-```
+### Manual setup or a different database
 
-The web worker needs read access to the code and write access to the runtime directories above. SQLite also writes journals beside its database. Keep `storage/app`, the database and the application key persistent across releases. Back them up together before upgrades.
-
-## 3. Configure the environment
-
-Edit `.env` and replace the sample hostname, mail credentials and executable paths. The example assumes SMTP with STARTTLS on port 587. Use the settings from your mail provider. Configure an authenticated SMTP account for every installation.
+Choose **New → Web Service**, connect the GitHub repository, select `main`, **Docker** and **Free**. Leave the root directory blank and the Dockerfile path at `./Dockerfile`. Leave the Docker command unset, add no disk and set the health check path to `/up`. Under **Environment**, use **Add from .env** to paste the following after replacing every angle-bracket placeholder privately. Apply the appropriate database changes below before deploying.
 
 ```dotenv
-APP_NAME=StreamMe
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://video.example.com
-APP_KEY=
-LOG_CHANNEL=daily
-LOG_LEVEL=warning
-
-DB_CONNECTION=sqlite
-DB_DATABASE=/srv/streamme-data/database.sqlite
-DB_FOREIGN_KEYS=true
-
-CACHE_STORE=file
-SESSION_DRIVER=file
-SESSION_EXPIRE_ON_CLOSE=true
-SESSION_SECURE_COOKIE=true
-SESSION_HTTP_ONLY=true
-SESSION_SAME_SITE=lax
-SESSION_ENCRYPT=true
-QUEUE_CONNECTION=sync
-
-MAIL_MAILER=smtp
-MAIL_SCHEME=smtp
-MAIL_HOST=smtp-relay.brevo.com
-MAIL_PORT=587
-MAIL_TIMEOUT=8
-MAIL_USERNAME=replace-with-brevo-login
-MAIL_PASSWORD="replace-with-brevo-smtp-key"
-MAIL_FROM_ADDRESS=accounts@video.example.com
+APP_KEY=<entire-generated-key>
+DB_CONNECTION=pgsql
+DB_HOST=<direct-database-hostname>
+DB_PORT=5432
+DB_DATABASE=<database-name>
+DB_USERNAME=<database-role>
+DB_PASSWORD=<database-password>
+DB_SSLMODE=verify-full
+DB_SSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
+SESSION_DRIVER=database
+CACHE_STORE=database
+EPHEMERAL_STORAGE=true
+BREVO_API_KEY=<brevo-api-key>
+MAIL_FROM_ADDRESS=<verified-sender-address>
 MAIL_FROM_NAME=StreamMe
-
-VIDEO_MAX_MB=200
-FFMPEG_PATH=/usr/bin/ffmpeg
-FFPROBE_PATH=/usr/bin/ffprobe
 ```
 
-### Brevo SMTP, verification and password recovery
+Render supplies `PORT` and `RENDER_EXTERNAL_URL` automatically. StreamMe uses these for the listener and public HTTPS URL. For a custom domain set `APP_URL` to the full HTTPS origin and redeploy. The startup script sets secure cookies, synchronous processing, stderr logging and production mode.
 
-1. Set up the sending domain and sender in Brevo. Set `MAIL_FROM_ADDRESS` to that verified address. This is the address your users see.
-2. Follow [Brevo's SMTP setup](https://help.brevo.com/hc/en-us/articles/7924908994450-Send-transactional-emails-using-Brevo-SMTP). Open **Settings → SMTP & API → SMTP**. Copy the exact **Login** value into `MAIL_USERNAME`. Some accounts use a generated address ending in `@smtp-brevo.com`. Set `MAIL_PASSWORD` to the SMTP key for that account. Keep it private. An API key or dashboard password will fail.
-3. Set `MAIL_MAILER=smtp`, `MAIL_SCHEME=smtp`, `MAIL_HOST=smtp-relay.brevo.com` and `MAIL_PORT=587`. Allow outbound TCP to the relay and keep the PHP CA trust store current. The app requires TLS.
-4. After changing settings, run `php artisan config:clear`. On production, run `php artisan optimize` and reload PHP-FPM. During local development restart `php artisan serve` if already running.
-5. Test signup with an inbox you control. Check the inbox and spam folder, then enter the six digits in the same browser. Request another code after 60 seconds. Only the latest code works, for ten minutes and up to five wrong entries. Test passwordless login, password login and password recovery separately. Authenticator-enabled accounts also require their authenticator or a recovery code.
-6. For [SMTP 535](https://help.brevo.com/hc/en-us/articles/115000188150-Troubleshooting-Issues-with-Brevo-SMTP), recheck the SMTP Login and SMTP key pair. For 525, review authorized server IPs in Brevo. After fixing settings, repeat step 4 and retry from the verification page. If Brevo accepted a message but it hasn’t arrived, check [Transactional → Logs](https://help.brevo.com/hc/en-us/articles/208858829-Review-your-transactional-email-reports) for delivery status and sender verification errors.
+### Aiven Free PostgreSQL alternative
 
-File sessions and the file rate limiter assume a single server. Use shared session and cache stores with atomic locks when scaling to multiple servers. The session cookie expires on browser close. **Remember me** adds a separate persistent cookie until logout or revocation. Use HTTPS and secure cookies in production.
+Create a free PostgreSQL service in [Aiven](https://console.aiven.io/). Copy its PostgreSQL connection details into the manual block, including the exact service port, database and username. Download the [project CA certificate](https://aiven.io/docs/platform/concepts/tls-ssl-certificates). In Render add a [Secret File](https://render.com/docs/configure-environment-variables) named `ca.pem` containing the complete PEM certificate. Change `DB_SSLROOTCERT` to `/etc/secrets/ca.pem` and keep `DB_SSLMODE=verify-full`.
 
-For MySQL, provision a dedicated database and user, enable PDO MySQL and use the MySQL variables in `.env.example`. Set `DB_DATABASE` to the database name. The verified release path uses SQLite.
+### External MySQL alternative
 
-```sh
-composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
-composer check-platform-reqs --no-dev
-umask 0007
-php artisan config:clear
-php artisan about --only=environment
-```
+[Aiven closed new free MySQL signups on 6 November 2026](https://aiven.io/changelog/507f8b1b-dd8f-4841-ac4a-940ac492b688). Aiven says remaining free MySQL services and backups will be deleted on 21 December 2026. Export any existing data before then. Switching database settings alone does not move existing records.
 
-Confirm the environment reads **production** and debug is off. Keep the same shell for Artisan commands so generated runtime files remain group-writable. **Only on the first installation**, with an empty `APP_KEY`, generate the key and store it in your secret backup.
+For an existing MySQL 8 provider, set `DB_CONNECTION=mysql` and replace the host, port, database, username and password with that provider’s values. Remove `DB_SSLMODE` and `DB_SSLROOTCERT`. Add `MYSQL_ATTR_SSL_CA=/etc/secrets/ca.pem` using the provider’s CA as a Render secret file. For a publicly trusted certificate, use `MYSQL_ATTR_SSL_CA=/etc/ssl/certs/ca-certificates.crt`. Use the hostname from the certificate. The client verifies the server identity.
 
-```sh
-php artisan key:generate --force
-```
+## 5. Verify the release
 
-Keep the existing key on upgrades and restores. Changing it can make stored authenticator secrets and recovery codes unreadable.
+- Check the deploy logs. The image includes PHP 8.4, PHP-FPM, Caddy, both PDO drivers and FFmpeg. On startup it creates writable directories, runs `php artisan migrate --force`, links only the static poster directory with `php artisan storage:link`, seeds countries and categories, then caches configuration, routes and views. Updates preserve existing records. Never run `migrate:fresh` against a live database.
+- Check that `/up` returns HTTP 200 and `/` redirects a signed-out browser to `/login`. Register with an address you control and confirm the six-digit email code within ten minutes. Check **Transactional → Logs** in Brevo if it fails to arrive. A successful API response confirms acceptance only.
+- Upload and play a short clip. PHP allows a 200 MB file and a 210 MB request. Free compute, FFmpeg processing and upstream limits can constrain large uploads further. After a restart, verify that the account and metadata remain accessible.
+- Push future updates to `main` with auto-deploy enabled. Save and redeploy after changing secrets so Laravel rebuilds its configuration cache. Run `php artisan test` locally before pushing. Tests use isolated SQLite and simulated email requests.
 
-## 4. Configure upload limits and routing
+## Troubleshooting
 
-In the FPM `php.ini` for the site, allow room for a 200 MB video, a 5 MB thumbnail and multipart data. Configure a writable upload temporary directory with enough free space for the input and processed output.
-
-```ini
-file_uploads = On
-upload_max_filesize = 200M
-post_max_size = 210M
-max_input_time = 300
-max_execution_time = 300
-memory_limit = 256M
-display_errors = Off
-log_errors = On
-```
-
-If the FPM pool has a request termination timeout, set `request_terminate_timeout = 330s` or higher. Processing is synchronous. The media processor allows up to 180 seconds for the main conversion. Set any proxy or CDN body and timeout limits accordingly.
-
-Use this Nginx server configuration with your actual TLS files and FPM socket. Serve only the `public` directory.
-
-```nginx
-server {
-    listen 80;
-    server_name video.example.com;
-    return 301 https://video.example.com$request_uri;
-}
-
-server {
-    listen 443 ssl;
-    server_name video.example.com;
-    ssl_certificate /etc/letsencrypt/live/video.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/video.example.com/privkey.pem;
-    root /srv/streamme/public;
-    index index.php;
-    client_max_body_size 210m;
-    client_body_timeout 300s;
-
-    location / {
-        try_files $uri $uri/ /index.php?$query_string;
-    }
-
-    location = /streamme-sw.js {
-        default_type application/javascript;
-        add_header Cache-Control "no-cache";
-        try_files $uri =404;
-    }
-
-    location = /index.php {
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
-        fastcgi_param HTTPS on;
-        fastcgi_read_timeout 330s;
-        fastcgi_pass unix:/run/php/php8.5-fpm.sock;
-    }
-
-    location ~ \.php(?:/|$) { return 404; }
-    location ~ /\.(?!well-known) { deny all; }
-}
-```
-
-## 5. Initialize data and cache Laravel
-
-Run the following from the application root before opening traffic. Verify the target database and environment first. The seeder only populates countries and upload categories in every environment. The OTP migration retires previous verification codes. Existing accounts, videos and metrics are preserved. Unverified users need to verify their email with a new code.
-
-```sh
-php artisan migrate --force
-php artisan db:seed --force
-php artisan migrate:status
-php artisan storage:link
-test "$(readlink -f public/storage)" = "$(realpath storage/app/public/static)"
-php artisan optimize
-php artisan about
-sudo nginx -t
-sudo systemctl reload php8.5-fpm
-sudo systemctl reload nginx
-```
-
-**Check the link target before going live.** Only `storage/app/public/static` belongs under `public/storage`. If an old link exists, inspect it before replacing it. Linking the entire public disk would expose private videos and thumbnails. Laravel checks permissions and serves range requests at `/video-media/{public_id}/{kind}`. No queue worker is required for the current synchronous workflow.
-
-## 6. Smoke test and update
-
-```sh
-curl -fsSI https://video.example.com/
-curl -fsSI https://video.example.com/login
-curl -fsSI https://video.example.com/assets/css/streamme.css
-curl -fsSI https://video.example.com/storage/poster.svg
-curl -fsSI https://video.example.com/streamme-sw.js
-curl -fsSI https://video.example.com/downloads/offline
-```
-
-Offline downloads require HTTPS or localhost and a browser with service worker, Cache Storage and IndexedDB support. Serve `/streamme-sw.js` at the origin root with a JavaScript MIME type. When releasing updated offline assets or markup, increment the shell version in that file. Keep media responses uncompressed with their original Content-Length header so the progress indicator can track bytes.
-
-1. In a new private window, confirm `/` redirects to `/login`. Register, verify at `/verify-otp`, confirm the home feed opens and test password recovery.
-2. Upload a short public video, search by partial title, remove the search from the dropdown, play the video, seek and reload. Confirm the view increments once and the video appears in history.
-3. From a second account, subscribe, react, reply and save to a playlist. Set the upload to private and confirm that the second account loses access to the watch page, video and thumbnail.
-4. While signed in, click **Download** and wait for **Downloaded**. Open `/downloads`, take the browser offline, reload, play, seek and delete the saved copy. Reconnect afterward.
-5. Check `storage/logs`, PHP-FPM and Nginx logs. Keep a database backup and a copy of the last working release.
-
-For updates, use a maintenance window or prepare an inactive release. Preserve the production `.env`, key and persistent data. Install locked dependencies, clear stale configuration, migrate, verify the storage link, run `php artisan optimize` and reload PHP-FPM. Rebuild cached configuration after environment changes. If verification fails, restore the prior release and its compatible database backup before resuming traffic. Never run `migrate:fresh` or test scripts on production data.
+- **Database connection fails** — Check the hostname, port, password, CA path, provider network rules and database status. Use the direct hostname for Neon. Keep certificate verification enabled.
+- **Brevo returns 401 or 403** — Check that the API key is current, the sender is verified, and any Brevo IP rules allow the service. HTTP 429 indicates a rate limit. An API error never triggers a second send over SMTP.
+- **Moving from an existing paid service** — Back up its database, media and application key before changing any plan or disk. Create the new service separately. Confirm any data import and test it before retiring the old service. Creating this Blueprint does not cancel older services.
+- **Using SMTP locally** — Leave `BREVO_API_KEY` empty in the private `.env`. Set `MAIL_MAILER=smtp`, `MAIL_SCHEME=smtp`, `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_USERNAME` to the Brevo SMTP login, `MAIL_PASSWORD` to its SMTP key and `MAIL_FROM_ADDRESS` to the verified sender. Run `php artisan config:clear` after edits.

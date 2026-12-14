@@ -27,6 +27,8 @@ config([
     'cache.default' => 'array',
     'app.debug' => true,
     'mail.default' => 'array',
+    'services.brevo.key' => null,
+    'media.ephemeral' => false,
     'mail.from.address' => 'streamme@example.test',
     'mail.mailers.array' => ['transport' => 'array'],
 ]);

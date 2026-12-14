@@ -2,7 +2,7 @@
 @section('title', $channel->name)
 @section('content')
     <div class="cover">
-        @if($channel->cover)<img alt="" src="{{ $channel->imageUrl('banner') }}">@endif
+        @if(\App\Support\Media::available($channel->cover))<img alt="" src="{{ $channel->imageUrl('banner') }}">@endif
     </div>
     <header class="channel-head">
         <x-avatar :channel="$channel" :size="124"/>

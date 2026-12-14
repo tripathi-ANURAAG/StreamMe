@@ -23,9 +23,10 @@ function check(bool $valid, string $message): void
 function rejects(callable $operation, string $label): void
 {
     try {
-        $operation();
+        // PostgreSQL needs a savepoint to continue after an expected constraint violation.
+        DB::transaction($operation);
     } catch (QueryException $e) {
-        check($e->getCode() === '23000' || ($e->errorInfo[0] ?? '') === '23000', $e->getMessage());
+        check(str_starts_with((string) ($e->errorInfo[0] ?? $e->getCode()), '23'), $e->getMessage());
         return;
     }
     throw new RuntimeException("Missing database constraint: $label");

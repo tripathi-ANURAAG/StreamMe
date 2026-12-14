@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Media;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -64,6 +65,10 @@ class Video extends Model
 
     public function thumbnailUrl(): string
     {
+        if (! Media::available($this->thumbnail_path)) {
+            return asset('storage/poster.svg');
+        }
+
         return route('media', [$this->public_id, 'thumbnail']);
     }
 

@@ -48,13 +48,23 @@ class Media
         }
     }
 
-    public static function response(?string $path): BinaryFileResponse
+    public static function available(?string $path): bool
     {
-        abort_unless($path && ! str_contains($path, '..'), 404);
-        $file = match (true) {
+        return filled($path) && (! config('media.ephemeral') || is_file(self::file($path)));
+    }
+
+    private static function file(string $path): string
+    {
+        return match (true) {
             str_starts_with($path, 'videos/'), str_starts_with($path, 'thumbnails/') => Storage::disk('public')->path($path),
             default => Storage::disk('local')->path($path),
         };
+    }
+
+    public static function response(?string $path): BinaryFileResponse
+    {
+        abort_unless($path && ! str_contains($path, '..'), 404);
+        $file = self::file($path);
         abort_unless(is_file($file), 404);
 
         return response()->file($file, ['X-Content-Type-Options' => 'nosniff'])

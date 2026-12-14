@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\StreamMeOtpMail;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
@@ -31,6 +32,17 @@ class AccountMailer
 
     public function ensureConfigured(): void
     {
+        if (filled(config('services.brevo.key'))) {
+            if (! filter_var(config('mail.from.address'), FILTER_VALIDATE_EMAIL)) {
+                throw $this->deliveryError('Set MAIL_FROM_ADDRESS to your verified Brevo sender.');
+            }
+            if (str_starts_with(config('services.brevo.key'), 'xsmtpsib-')) {
+                throw $this->deliveryError('Set BREVO_API_KEY to a Brevo API key. An SMTP key cannot authenticate API requests.');
+            }
+
+            return;
+        }
+
         if (app()->environment('testing') && config('mail.default') === 'array') {
             return;
         }
@@ -54,8 +66,15 @@ class AccountMailer
     public function send(string $email, string $purpose, string $code): void
     {
         $this->ensureConfigured();
+        $message = new StreamMeOtpMail($code, $purpose);
+        if (filled(config('services.brevo.key'))) {
+            // Never retry over SMTP after an ambiguous API failure. It could send two codes.
+            $this->sendViaBrevo($email, $message);
+
+            return;
+        }
         try {
-            Mail::to($email)->send(new StreamMeOtpMail($code, $purpose));
+            Mail::to($email)->send($message);
         } catch (Throwable $error) {
             // Transport messages may contain credentials, recipient details or message contents.
             $status = $error instanceof TransportExceptionInterface ? (int) $error->getCode() : 0;
@@ -73,5 +92,37 @@ class AccountMailer
                 'email' => 'We could not send the code. Try again shortly. If this continues, ask the site administrator to check the SMTP credentials and sender address.',
             ]);
         }
+    }
+
+    private function sendViaBrevo(string $email, StreamMeOtpMail $message): void
+    {
+        try {
+            $content = $message->content();
+            $data = ['otp' => $message->otp, 'purpose' => $message->purpose];
+            $response = Http::withHeaders(['api-key' => config('services.brevo.key')])
+                ->acceptJson()->asJson()->withoutRedirecting()->connectTimeout(4)->timeout(10)
+                ->post('https://api.brevo.com/v3/smtp/email', [
+                    'sender' => ['email' => config('mail.from.address'), 'name' => config('mail.from.name')],
+                    'to' => [['email' => $email]],
+                    'subject' => $message->envelope()->subject,
+                    'htmlContent' => view($content->view, $data)->render(),
+                    'textContent' => view($content->text, $data)->render(),
+                ]);
+            $status = $response->status();
+            if ($response->successful() && filled($response->json('messageId'))) {
+                return;
+            }
+        } catch (Throwable $error) {
+            // Request exceptions can contain headers, the recipient and the OTP.
+            logger()->warning('Brevo request failed', ['type' => $error::class]);
+            throw $this->deliveryError('Could not reach the Brevo email API. Check HTTPS connectivity and retry.');
+        }
+
+        logger()->warning('Brevo did not confirm delivery', ['http_status' => $status]);
+        throw $this->deliveryError(match ($status) {
+            401, 403 => 'Brevo rejected the API request. Check BREVO_API_KEY and authorized IPs.',
+            429 => 'Brevo rate limit reached. Please try again later.',
+            default => 'Brevo did not accept the email. Check the verified sender and transactional email logs.',
+        });
     }
 }

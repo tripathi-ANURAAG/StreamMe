@@ -7,7 +7,7 @@
 	}
 }
 
-:{$PORT:8080} {
+:{$PORT:10000} {
 	root * ./public
 	encode zstd gzip
 

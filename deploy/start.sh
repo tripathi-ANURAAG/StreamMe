@@ -2,10 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# The disk is mounted only at runtime. Drop privileges before running Laravel.
+# Render Free needs no mount. Keep /data available for existing self-hosted installs.
 if [[ $EUID -eq 0 ]]; then
-    mkdir -p /data bootstrap/cache
-    chown www-data:www-data /data public bootstrap/cache
+    mkdir -p bootstrap/cache
+    chown www-data:www-data public bootstrap/cache
+    if [[ ${EPHEMERAL_STORAGE:-false} != true && -z ${RENDER:-} ]]; then
+        mkdir -p /data
+        chown www-data:www-data /data
+    fi
     exec setpriv --reuid=www-data --regid=www-data --init-groups bash deploy/start.sh
 fi
 

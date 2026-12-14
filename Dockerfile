@@ -2,8 +2,8 @@ FROM php:8.4-fpm-bookworm
 
 WORKDIR /app
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg unzip util-linux \
-    && docker-php-ext-install pdo_mysql \
+    && apt-get install -y --no-install-recommends ca-certificates libpq-dev ffmpeg unzip util-linux \
+    && docker-php-ext-install pdo_mysql pdo_pgsql \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && rm -rf /var/lib/apt/lists/*
 
@@ -30,5 +30,7 @@ RUN composer dump-autoload --no-dev --optimize --no-interaction \
     && php-fpm -t -y /app/deploy/php-fpm.conf \
     && caddy validate --config /app/deploy/Caddyfile --adapter caddyfile
 
-EXPOSE 8080
+# Render supplies PORT at runtime. Caddy listens on all interfaces on that port.
+ENV PORT=10000
+EXPOSE 10000
 CMD ["bash", "deploy/start.sh"]

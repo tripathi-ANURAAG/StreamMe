@@ -4,7 +4,7 @@ Artisan and the web front controller use Laravel 13, `config/database.php` and t
 
 ## Local setup
 
-The supplied workspace has a seeded `database/database.sqlite`. On a new checkout use Composer and PHP 8.4.1+ with PDO SQLite or PDO MySQL. Run these commands from the project root in PowerShell.
+The supplied workspace has a seeded `database/database.sqlite`. On a new checkout use Composer and PHP 8.4.1+ with PDO SQLite, PDO MySQL or PDO PostgreSQL. Run these commands from the project root in PowerShell.
 
 ```powershell
 composer install
@@ -21,10 +21,10 @@ php artisan serve
 
 ## Web interface
 
-Serve the `public/` directory. The Blade layout loads local assets directly. Run `php artisan migrate` on an existing checkout to apply pending migrations, including `search_histories`. The Feature tests and standalone web checks use in-memory SQLite. See [deployment instructions](../DEPLOYMENT.md) for production setup.
+Serve the `public/` directory. The Blade layout loads local assets directly. Run `php artisan migrate` on an existing checkout to apply pending migrations, including `search_histories`, `sessions`, `cache` and `cache_locks`. The Feature tests and standalone web checks use in-memory SQLite. See [deployment instructions](../DEPLOYMENT.md) for production setup.
 
-- Use `/register` or `/login`. Logout is a POST in the account menu. Registration creates an unverified account and channel. Configure [SMTP delivery](../DEPLOYMENT.md#brevo-smtp-verification-and-password-recovery) before signing up. Verify the emailed code at `/verify-otp` to sign in. Login supports email codes or a password with optional Remember me.
-- Open `/profile` for account details, notification preferences, password changes and authenticator enrollment. Store the six one-use recovery codes separately. Verification and recovery use authenticated SMTP. Email OTPs are stored as hashes in `email_otps`. A new code replaces the previous code after a 60-second cooldown. Codes expire after ten minutes or five incorrect entries.
+- Use `/register` or `/login`. Logout is a POST in the account menu. Registration creates an unverified account and channel. Configure [email delivery](../DEPLOYMENT.md#2-set-up-brevo) before signing up. Verify the emailed code at `/verify-otp` to sign in. Login supports email codes or a password with optional Remember me.
+- Open `/profile` for account details, notification preferences, password changes and authenticator enrollment. Store the six one-use recovery codes separately. Verification and recovery use the Brevo HTTPS API when `BREVO_API_KEY` is present and authenticated SMTP otherwise. Email OTPs are stored as hashes in `email_otps`. A new code replaces the previous code after a 60-second cooldown. Codes expire after ten minutes or five incorrect entries.
 - The home grid and `/search?q=...` support category filters and pagination. Personal feeds include `/subscriptions`, `/liked`, `/history`, `/playlists` and `/notifications`. Clearing history leaves analytics intact. A deleted comment with replies preserves the thread without displaying its former text.
 - Create or select a channel at `/channels`. The current selection determines which channel receives an upload. Use `/studio/videos` for video details and `/studio/analytics` to see watch time, views, subscribers and top country.
 - Use `/settings/channel` to switch and edit channels. Handles are lowercase and stored without the leading @. Avatars, covers and thumbnails accept JPG, PNG and WebP up to 5 MB within PHP upload limits. Avatars and covers live under `storage/app/private/images`.
@@ -38,7 +38,7 @@ Serve the `public/` directory. The Blade layout loads local assets directly. Run
 - Videos and thumbnails live in `storage/app/public/videos` and `storage/app/public/thumbnails`. Keep `public/storage` linked only to `storage/app/public/static`. A link to the whole public disk would bypass privacy checks. The `/video-media/{public_id}/{kind}` route checks access before returning a video or thumbnail and supports byte ranges.
 - On `/watch/{public_id}`, playback counts once per video per session, including owner plays. Each signed-in play updates `/history`. The Save dialog manages membership in playlists available at `/playlists`. Autoplay is optional and remembered by the browser.
 
-For MySQL 8, configure the commented DB settings in `.env.example` in your local `.env` and select a dedicated database. Check `php artisan migrate:status` before a reset. **`php artisan migrate:fresh --seed` drops every table on the selected connection.** Use it only on disposable data. `php artisan db:seed` refreshes reference data without adding accounts or engagement.
+For PostgreSQL or MySQL 8, configure the commented DB settings in `.env.example` in your local `.env` and select a dedicated database. Check `php artisan migrate:status` before a reset. **`php artisan migrate:fresh --seed` drops every table on the selected connection.** Use it only on disposable data. `php artisan db:seed` refreshes reference data without adding accounts or engagement.
 
 ## Fixtures and checks
 

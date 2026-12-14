@@ -4,9 +4,9 @@ StreamMe is a Laravel video platform with email sign-in, channels, Creator Studi
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/tripathi-ANURAAG/StreamMe)
 
-The Render Blueprint provisions a **paid Starter web service and a 5 GB disk**. Review pricing before approving. For Railway, [create a project](https://railway.com/new) from this GitHub repository on a plan with outbound SMTP, then attach a volume at `/data`.
+The Render Free Blueprint uses Docker, external PostgreSQL and Brevo’s HTTPS email API. Prepare a Neon Free database, a verified sender, a Brevo API key and a stable Laravel application key before deploying.
 
-Both hosts need four private settings on first deployment. Supply a stable Laravel `APP_KEY`, the Brevo SMTP `MAIL_USERNAME` and `MAIL_PASSWORD`, and a verified `MAIL_FROM_ADDRESS`. Keep them in the hosting dashboard.
+**Media is temporary.** Uploaded videos and images disappear when Render Free sleeps, restarts or redeploys. The database retains accounts and video details.
 
-- [Hosting instructions and smoke tests](DEPLOYMENT.md#railway-and-render)
+- [Hosting instructions and smoke tests](DEPLOYMENT.md)
 - [Local setup and database guide](database/README.md)

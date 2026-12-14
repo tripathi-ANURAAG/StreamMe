@@ -10,6 +10,21 @@ use Tests\TestCase;
 
 class VideoTest extends TestCase
 {
+    public function test_temporary_upload_loss_preserves_metadata_without_a_broken_player(): void
+    {
+        config(['media.ephemeral' => true]);
+        $disk = Storage::fake('public');
+        $owner = $this->creator('artist');
+        $video = $this->video($owner, ['thumbnail_path' => 'thumbnails/example.jpg']);
+        $this->actingAs($owner)->get('/upload')->assertOk()->assertSee('Storage is temporary');
+        $this->get("/watch/$video->public_id")->assertOk()->assertSee($video->title)
+            ->assertSee('no longer available')->assertDontSee('data-play=', false)->assertDontSee('id="download"', false);
+        $this->assertSame(asset('storage/poster.svg'), $video->thumbnailUrl());
+        $disk->put($video->video_path, 'restored');
+        $this->get("/watch/$video->public_id")->assertOk()->assertSee('data-play=', false)
+            ->assertSee('id="download"', false)->assertDontSee('no longer available');
+    }
+
     public static function uploadCases(): array
     {
         return [

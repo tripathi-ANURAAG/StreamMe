@@ -25,60 +25,62 @@
         return result;
     }
 
-    let recorded = false;
-    let started = null;
-    let pending = 0;
-    function track(stop = false) {
-        if (started === null) return;
-        const now = performance.now();
-        pending += (now - started) / 1000;
-        started = stop ? null : now;
-        if (!recorded || pending < (stop ? 1 : 10)) return;
-        const seconds = Math.min(30, Math.floor(pending));
-        pending -= seconds;
-        fetch(player.dataset.progress, {
-            method: 'POST', keepalive: true,
-            headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': token},
-            body: JSON.stringify({ seconds, position: Math.floor(player.currentTime) }),
-        }).catch(() => {});
-    }
-    player.addEventListener('playing', () => { started ??= performance.now(); });
-    player.addEventListener('timeupdate', () => track());
-    for (const event of ['pause', 'waiting', 'seeking', 'ended']) player.addEventListener(event, () => track(true));
-    window.addEventListener('pagehide', () => track(true));
-    player.addEventListener('playing', async () => {
-        try {
-            const views = await send(player.dataset.play, 'POST');
-            recorded = true;
-            if (views !== null) {
-                document.getElementById('views').textContent = count(views);
-                document.getElementById('view-label').textContent = Number(views) === 1 ? 'view' : 'views';
+    if (player) {
+        let recorded = false;
+        let started = null;
+        let pending = 0;
+        function track(stop = false) {
+            if (started === null) return;
+            const now = performance.now();
+            pending += (now - started) / 1000;
+            started = stop ? null : now;
+            if (!recorded || pending < (stop ? 1 : 10)) return;
+            const seconds = Math.min(30, Math.floor(pending));
+            pending -= seconds;
+            fetch(player.dataset.progress, {
+                method: 'POST', keepalive: true,
+                headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': token},
+                body: JSON.stringify({ seconds, position: Math.floor(player.currentTime) }),
+            }).catch(() => {});
+        }
+        player.addEventListener('playing', () => { started ??= performance.now(); });
+        player.addEventListener('timeupdate', () => track());
+        for (const event of ['pause', 'waiting', 'seeking', 'ended']) player.addEventListener(event, () => track(true));
+        window.addEventListener('pagehide', () => track(true));
+        player.addEventListener('playing', async () => {
+            try {
+                const views = await send(player.dataset.play, 'POST');
+                recorded = true;
+                if (views !== null) {
+                    document.getElementById('views').textContent = count(views);
+                    document.getElementById('view-label').textContent = Number(views) === 1 ? 'view' : 'views';
+                }
+            } catch {
+                status.textContent = 'Playback started, but the view could not be recorded.';
             }
-        } catch {
-            status.textContent = 'Playback started, but the view could not be recorded.';
-        }
-    }, { once: true });
-    player.addEventListener('error', () => {
-        status.textContent = 'Unable to play this video. Try reloading the page.';
-    });
+        }, { once: true });
+        player.addEventListener('error', () => {
+            status.textContent = 'Unable to play this video. Try reloading the page.';
+        });
 
-    try { autoplay.checked = localStorage.getItem('streamme-autoplay') === 'yes'; } catch {}
-    async function start() {
-        try {
-            await player.play();
-        } catch {
-            status.textContent = 'Press play to start the video.';
+        try { autoplay.checked = localStorage.getItem('streamme-autoplay') === 'yes'; } catch {}
+        async function start() {
+            try {
+                await player.play();
+            } catch {
+                status.textContent = 'Press play to start the video.';
+            }
         }
+        if (autoplay.checked && !location.hash) start();
+        autoplay.onchange = () => {
+            try { localStorage.setItem('streamme-autoplay', autoplay.checked ? 'yes' : 'no'); } catch {}
+            if (autoplay.checked && player.paused) start();
+        };
+        player.addEventListener('ended', () => {
+            const next = document.querySelector('.suggestion');
+            if (autoplay.checked && next) location.assign(next.href);
+        });
     }
-    if (autoplay.checked && !location.hash) start();
-    autoplay.onchange = () => {
-        try { localStorage.setItem('streamme-autoplay', autoplay.checked ? 'yes' : 'no'); } catch {}
-        if (autoplay.checked && player.paused) start();
-    };
-    player.addEventListener('ended', () => {
-        const next = document.querySelector('.suggestion');
-        if (autoplay.checked && next) location.assign(next.href);
-    });
 
     const votes = [...actions.querySelectorAll('[data-vote]')];
     for (const button of votes) {

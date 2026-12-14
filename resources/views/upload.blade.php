@@ -18,6 +18,9 @@
                 <h2 id="pick-title">Upload your video</h2>
                 <button type="button" class="icon-btn" data-close aria-label="Close file picker"><x-icon name="close"/></button>
             </div>
+            @if(config('media.ephemeral'))
+                <p class="alert alert-warning">Storage is temporary. Keep your originals. Videos and images can disappear when this server sleeps or restarts.</p>
+            @endif
             <div class="dropzone" id="dropzone">
                 <x-icon name="upload"/>
                 <strong>Drag and drop your video here</strong>

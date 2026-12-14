@@ -21,7 +21,7 @@
         @csrf @method('PATCH')
         <input type="hidden" name="channel_id" value="{{ $channel->id }}">
         <div class="settings-art">
-            <div class="cover" id="banner-preview">@if($channel->cover)<img alt="Current banner" src="{{ $channel->imageUrl('banner') }}">@endif</div>
+            <div class="cover" id="banner-preview">@if(\App\Support\Media::available($channel->cover))<img alt="Current banner" src="{{ $channel->imageUrl('banner') }}">@endif</div>
             <div id="avatar-preview"><x-avatar :channel="$channel" :size="96"/></div>
         </div>
         <div class="field-pair">

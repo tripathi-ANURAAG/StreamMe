@@ -9,22 +9,28 @@
 @section('content')
 @php
     $id = $video->public_id;
+    $available = \App\Support\Media::available($video->video_path);
     $watchUrl = route('watch', $id);
     $loginUrl = route('login', ['watch' => $id]);
 @endphp
 @yield('creator')
 <div class="watch-grid">
     <article>
-        <video class="player" controls playsinline preload="metadata" data-play="{{ route('play', $id) }}"
-               data-progress="{{ route('progress', $id) }}"
-               poster="{{ $video->thumbnail_path ? $video->thumbnailUrl() : asset('storage/poster.svg') }}"
-               src="{{ route('media', [$id, 'video']) }}">Your browser does not support HTML5 video.</video>
+        @if($available)
+            <video class="player" controls playsinline preload="metadata" data-play="{{ route('play', $id) }}"
+                   data-progress="{{ route('progress', $id) }}" poster="{{ $video->thumbnailUrl() }}"
+                   src="{{ route('media', [$id, 'video']) }}">Your browser does not support HTML5 video.</video>
+        @else
+            <p class="alert alert-warning">This video is no longer available on this server. Its temporary storage has been cleared.</p>
+        @endif
         <div class="watch-info">
             <span class="muted"><x-icon name="views"/> <span id="views">{{ number_format($video->views) }}</span> <span id="view-label">{{ Str::plural('view', $video->views) }}</span>
                 · <x-video-age :video="$video"/>
                 @if($video->visibility !== 'public') · {{ ucfirst($video->visibility) }} @endif
             </span>
-            <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="autoplay">Autoplay</label>
+            @if($available)
+                <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="autoplay">Autoplay</label>
+            @endif
         </div>
         <h1>{{ $video->title }}</h1>
         <div class="watch-channel">
@@ -40,15 +46,15 @@
                 <button type="button" data-vote="dislike" aria-pressed="{{ $reaction === false ? 'true' : 'false' }}"><x-icon name="like"/> Dislike <span>{{ number_format($video->negative) }}</span></button>
             </div>
             <button type="button" class="btn soft rounded-pill" id="share" aria-label="Share" data-link="{{ $watchUrl }}"><x-icon name="share"/> <span>Share</span></button>
-            @auth
+            @if($available && auth()->check())
                 <button type="button" class="btn soft rounded-pill" id="download" aria-label="Download"
                         data-video="{{ $id }}" data-title="{{ $video->title }}" data-channel="{{ $channel->name }}"
                         data-duration="{{ $video->duration }}" disabled>
                     <x-icon name="download"/><span>Download</span>
                 </button>
-            @else
+            @elseif($available)
                 <a href="{{ $loginUrl }}" class="btn soft rounded-pill" aria-label="Log in to download"><x-icon name="download"/><span>Download</span></a>
-            @endauth
+            @endif
             <button type="button" class="btn soft rounded-pill" id="save" aria-label="Save to playlist"><x-icon name="bookmark"/> <span>Save</span></button>
         </div>
         <div id="watch-status" role="status"></div>
