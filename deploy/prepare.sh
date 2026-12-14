@@ -16,6 +16,24 @@ export XDG_CONFIG_HOME=/tmp/caddy-config XDG_DATA_HOME=/tmp/caddy-data
 
 if [[ -n ${RENDER:-} ]]; then
     export EPHEMERAL_STORAGE=true
+fi
+
+if [[ ${EPHEMERAL_STORAGE:-false} == true ]]; then
+    data_root=/tmp/streamme
+    echo "Temporary media storage active. Uploads can disappear on sleep or restart."
+else
+    data_root=/data
+fi
+export LARAVEL_STORAGE_PATH="${LARAVEL_STORAGE_PATH:-$data_root/storage}"
+
+# setpriv changes the user but can leave HOME=/root. Give libpq a private,
+# accessible home for its optional ~/.postgresql files in both Artisan and FPM.
+if [[ -n ${RENDER:-} || ${HOME:-} == /root ]]; then
+    export HOME="$LARAVEL_STORAGE_PATH/framework/home"
+    (umask 077; mkdir -p "$HOME")
+fi
+
+if [[ -n ${RENDER:-} ]]; then
     export DB_CONNECTION="${DB_CONNECTION:-pgsql}"
     db_url="${DB_URL:-${DATABASE_URL:-}}"
     # A Neon URL can replace a stale SQLite setting on an existing Render service.
@@ -39,14 +57,6 @@ if [[ -n ${RENDER:-} ]]; then
 else
     export DB_CONNECTION="${DB_CONNECTION:-sqlite}"
 fi
-
-if [[ ${EPHEMERAL_STORAGE:-false} == true ]]; then
-    data_root=/tmp/streamme
-    echo "Temporary media storage active. Uploads can disappear on sleep or restart."
-else
-    data_root=/data
-fi
-export LARAVEL_STORAGE_PATH="${LARAVEL_STORAGE_PATH:-$data_root/storage}"
 
 mkdir -p bootstrap/cache "$LARAVEL_STORAGE_PATH"/{app/private,app/public/{static,videos,thumbnails,avatars,banners},framework/{cache/data,sessions,views},logs}
 if [[ ! storage/app/public/static/poster.svg -ef "$LARAVEL_STORAGE_PATH/app/public/static/poster.svg" ]]; then
